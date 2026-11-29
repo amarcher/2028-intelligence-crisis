@@ -30,6 +30,27 @@ interface NeocloudWatchResult {
   isEmpty: boolean;
 }
 
+// PostgREST caps each response at 1,000 rows (the project's max-rows setting),
+// and a year of six tickers is ~1,500 rows, so page through with range().
+const PAGE = 1000;
+
+async function fetchAllPrices(since: string): Promise<{ data: PricePoint[]; error: { message: string } | null }> {
+  const all: PricePoint[] = [];
+  for (let from = 0; from < 50_000; from += PAGE) {
+    const { data, error } = await supabase!
+      .from('market_prices')
+      .select('ticker, trade_date, close')
+      .gte('trade_date', since)
+      .order('trade_date', { ascending: true })
+      .order('ticker', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) return { data: all, error };
+    all.push(...((data ?? []) as PricePoint[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return { data: all, error: null };
+}
+
 export function useNeocloudWatch(): NeocloudWatchResult {
   const [prices, setPrices] = useState<PricePoint[]>([]);
   const [events, setEvents] = useState<PolicyEvent[]>([]);
@@ -50,12 +71,7 @@ export function useNeocloudWatch(): NeocloudWatchResult {
       cutoff.setFullYear(cutoff.getFullYear() - 1);
 
       const [priceRes, eventRes, oddsRes, logRes] = await Promise.all([
-        supabase!
-          .from('market_prices')
-          .select('ticker, trade_date, close')
-          .gte('trade_date', cutoff.toISOString().slice(0, 10))
-          .order('trade_date', { ascending: true })
-          .limit(5000),
+        fetchAllPrices(cutoff.toISOString().slice(0, 10)),
         supabase!.from('policy_events').select('event_date, kind, label, source_url'),
         supabase!
           .from('prediction_odds_latest')
