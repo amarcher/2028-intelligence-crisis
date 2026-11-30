@@ -159,7 +159,7 @@ export default function NeocloudPolicyWatch({ watch, study }: Props) {
                       {o.yes_price == null ? '—' : `${Math.round(o.yes_price * 100)}%`}
                     </div>
                     <div className="text-[10px] font-mono" style={{ color: COLORS.textDim }}>
-                      vol {o.volume ?? '—'} · obs {o.observed_at.slice(0, 10)}
+                      {o.volume != null ? `volume ${Math.round(o.volume).toLocaleString('en-US')}` : 'volume —'} · as of {o.observed_at.slice(0, 10)}
                     </div>
                   </div>
                 ))}
