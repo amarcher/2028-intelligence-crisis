@@ -50,6 +50,11 @@ export interface EventStudyResult {
   results: EventResult[];
   summary: KindSummary[];
   typicalDayLayer1: number; // avg |basket - index| on an ordinary single day
+  /** avg |basket - index| over every rolling window the same length as an
+   *  event window — the fair "normal noise" baseline for event moves. */
+  typicalWindowLayer1: number;
+  /** Same, for |target - basket|. */
+  typicalWindowLayer2: number;
   tradingDays: number;
 }
 
@@ -141,7 +146,25 @@ export function computeEventStudy(
 
   const typicalDayLayer1 = avgAbs(days.map((d) => basket.get(d)! - rets.get(INDEX)!.get(d)!));
 
-  return { results, summary, typicalDayLayer1, tradingDays: days.length };
+  const winLen = before + after + 1;
+  const rollL1: number[] = [];
+  const rollL2: number[] = [];
+  for (let i = 0; i + winLen <= days.length; i++) {
+    const win = days.slice(i, i + winLen);
+    const compound = (f: (d: string) => number) => win.reduce((a, d) => a * (1 + f(d)), 1) - 1;
+    const bsk = compound((d) => basket.get(d)!);
+    rollL1.push(bsk - compound((d) => rets.get(INDEX)!.get(d)!));
+    rollL2.push(compound((d) => rets.get(TARGET)!.get(d)!) - bsk);
+  }
+
+  return {
+    results,
+    summary,
+    typicalDayLayer1,
+    typicalWindowLayer1: avgAbs(rollL1),
+    typicalWindowLayer2: avgAbs(rollL2),
+    tradingDays: days.length,
+  };
 }
 
 export const fmtPct = (x: number | undefined) =>
