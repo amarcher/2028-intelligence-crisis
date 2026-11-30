@@ -161,10 +161,9 @@ export default function ShippingPulse() {
   return (
     <div id="section-shipping">
       <SectionCard
-        number="08"
-        title="Shipping Pulse"
+        eyebrow="SUPPORTING EVIDENCE"
+        title="Shipping and freight"
         quote="The physical half of the prediction — container shipping rates, dry-bulk shipping, and retail flow data. When the real economy shifts, these usually move first."
-        verdict="early"
         accentColor={COLORS.blue}
       >
         {/* Freshness banner */}

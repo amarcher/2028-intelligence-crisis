@@ -4,15 +4,17 @@ import type { VerdictType } from '../../lib/types';
 import VerdictBadge from './VerdictBadge';
 
 interface SectionCardProps {
-  number: string;
+  number?: string;
+  /** Small label above the title. Defaults to "CHAIN LINK {number}". */
+  eyebrow?: string;
   title: string;
   quote?: string;
-  verdict: VerdictType;
+  verdict?: VerdictType;
   accentColor?: string;
   children: ReactNode;
 }
 
-export default function SectionCard({ number, title, quote, verdict, accentColor, children }: SectionCardProps) {
+export default function SectionCard({ number, eyebrow, title, quote, verdict, accentColor, children }: SectionCardProps) {
   const color = accentColor || COLORS.accent;
 
   return (
@@ -33,7 +35,7 @@ export default function SectionCard({ number, title, quote, verdict, accentColor
               className="text-[10px] font-bold tracking-[0.15em] font-mono"
               style={{ color: COLORS.textDim }}
             >
-              CHAIN LINK {number}
+              {eyebrow ?? (number ? `CHAIN LINK ${number}` : '')}
             </span>
             <h2
               className="text-xl font-extrabold mt-1 tracking-[-0.02em] font-display"
@@ -42,7 +44,7 @@ export default function SectionCard({ number, title, quote, verdict, accentColor
               {title}
             </h2>
           </div>
-          <VerdictBadge type={verdict} />
+          {verdict && <VerdictBadge type={verdict} />}
         </div>
 
         {quote && (

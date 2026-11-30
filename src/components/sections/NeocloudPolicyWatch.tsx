@@ -1,7 +1,6 @@
-import { useMemo } from 'react';
 import { COLORS } from '../../lib/constants';
-import { INDEX, PEERS, TARGET, computeEventStudy, fmtPct, type EventResult } from '../../lib/eventStudy';
-import { useNeocloudWatch } from '../../hooks/useNeocloudWatch';
+import { INDEX, PEERS, TARGET, fmtPct, type EventResult, type EventStudyResult } from '../../lib/eventStudy';
+import type { useNeocloudWatch } from '../../hooks/useNeocloudWatch';
 import SectionCard from '../ui/SectionCard';
 import MiniStat from '../ui/MiniStat';
 
@@ -13,10 +12,13 @@ function moveColor(x: number | undefined) {
   return x >= 0 ? COLORS.positive : COLORS.accent;
 }
 
-export default function NeocloudPolicyWatch() {
-  const { prices, events, odds, lastRuns, isLoading, error, isEmpty } = useNeocloudWatch();
+interface Props {
+  watch: ReturnType<typeof useNeocloudWatch>;
+  study: EventStudyResult;
+}
 
-  const study = useMemo(() => computeEventStudy(prices, events), [prices, events]);
+export default function NeocloudPolicyWatch({ watch, study }: Props) {
+  const { odds, lastRuns, isLoading, error, isEmpty } = watch;
   const policy = study.summary.find((s) => s.kind === 'policy');
   const other = study.summary.find((s) => s.kind === 'other');
   const lastOk = lastRuns.find((r) => r.status === 'ok');
@@ -24,10 +26,9 @@ export default function NeocloudPolicyWatch() {
   return (
     <div id="section-neocloud">
       <SectionCard
-        number="09"
-        title="Neocloud Policy Watch"
-        quote="Does data center regulation move the neocloud trade, or is it all AI sentiment? Event study around each policy and non-policy event: the peer basket against the Nasdaq-100, and IREN against the basket."
-        verdict="early"
+        eyebrow="HYPOTHESIS 2 · DETAIL"
+        title="Policy events vs the neocloud trade"
+        quote="For each event: how the neocloud peer group moved against the Nasdaq-100 (the AI-wide mood), and how IREN moved against its peers (what's specific to IREN)."
         accentColor={COLORS.purple}
       >
         {isLoading && (
@@ -57,21 +58,21 @@ export default function NeocloudPolicyWatch() {
           <>
             <div className="grid grid-cols-3 gap-2.5 mb-4 max-md:grid-cols-2 max-sm:grid-cols-1">
               <MiniStat
-                label={`POLICY EVENTS · BASKET VS ${INDEX}`}
+                label="POLICY EVENTS"
                 value={fmtPct(policy?.avgAbsLayer1).replace('+', '±')}
-                change={`avg abs move · ${policy?.events ?? 0} events`}
+                change={`group vs ${INDEX}, avg of ${policy?.events ?? 0}`}
                 signal="neutral"
               />
               <MiniStat
-                label={`OTHER EVENTS · BASKET VS ${INDEX}`}
+                label="NORMAL 4-DAY STRETCH"
+                value={fmtPct(study.typicalWindowLayer1).replace('+', '±')}
+                change={`baseline from ${study.tradingDays} trading days`}
+                signal="neutral"
+              />
+              <MiniStat
+                label="EARNINGS & AI NEWS"
                 value={fmtPct(other?.avgAbsLayer1).replace('+', '±')}
-                change={`avg abs move · ${other?.events ?? 0} events`}
-                signal="neutral"
-              />
-              <MiniStat
-                label="ORDINARY DAY · BASKET VS INDEX"
-                value={fmtPct(study.typicalDayLayer1).replace('+', '±')}
-                change={`${study.tradingDays} trading days`}
+                change={`group vs ${INDEX}, avg of ${other?.events ?? 0}`}
                 signal="neutral"
               />
             </div>
@@ -84,9 +85,9 @@ export default function NeocloudPolicyWatch() {
                     <th className={th}>KIND</th>
                     <th className={th}>EVENT</th>
                     <th className={th}>{TARGET}</th>
-                    <th className={th}>BASKET</th>
-                    <th className={th}>BASKET − {INDEX}</th>
-                    <th className={th}>{TARGET} − BASKET</th>
+                    <th className={th}>GROUP</th>
+                    <th className={th}>GROUP − {INDEX}</th>
+                    <th className={th}>{TARGET} − GROUP</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -130,8 +131,8 @@ export default function NeocloudPolicyWatch() {
                 </tbody>
               </table>
               <div className="text-[10px] font-mono mt-2" style={{ color: COLORS.textDim }}>
-                Window: 1 trading day before to 2 after. Basket = equal-weight {PEERS.join(', ')}. Windows that overlap
-                earnings or other big news are not adjusted.
+                Each move covers 1 trading day before the event to 2 after. Group = equal-weight {PEERS.join(', ')}.
+                Windows that overlap earnings or other big news are not adjusted.
               </div>
             </div>
           </>
@@ -140,7 +141,7 @@ export default function NeocloudPolicyWatch() {
         {odds.length > 0 && (
           <div className="mb-2">
             <div className="text-[10px] tracking-[0.15em] font-mono font-bold mb-2" style={{ color: COLORS.textDim }}>
-              KALSHI · STATE DATA CENTER MORATORIUM LAW
+              PREDICTION MARKET (KALSHI) · WILL A STATE PASS A DATA CENTER MORATORIUM LAW?
             </div>
             <div className="flex flex-wrap gap-2">
               {[...odds]

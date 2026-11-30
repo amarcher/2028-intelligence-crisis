@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:repairs": "deno test --no-check tests/repairs.test.ts",
+    "test:verdicts": "deno test --no-check tests/verdicts.test.ts",
     "check:edge": "tsc -p tsconfig.edge.json"
   },
   "dependencies": {

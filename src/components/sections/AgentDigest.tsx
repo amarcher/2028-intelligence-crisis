@@ -10,9 +10,8 @@ import type {
   AgentDigest,
   AgentOrder,
   AgentProposal,
-  VerdictType,
 } from '../../lib/types';
-import SectionCard from '../ui/SectionCard';
+import AgentCharts from './AgentCharts';
 import MiniStat from '../ui/MiniStat';
 
 function timeAgo(iso: string): string {
@@ -386,51 +385,6 @@ function HistoryRow({ d }: { d: AgentDigest }) {
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function StatusStrip({
-  config,
-  latest,
-  digestCount,
-}: {
-  config: ReturnType<typeof useAgentData>['config'];
-  latest: AgentDigest | undefined;
-  digestCount: number;
-}) {
-  const enabled = config?.enabled ?? false;
-  const enabledSignal: 'alarming' | 'reassuring' = enabled && !config?.halted ? 'reassuring' : 'alarming';
-  const phaseValue = config?.phase ?? 'unknown';
-  const execMode = config?.halted ? 'ORDERS HALTED' : config?.mode === 'auto_execute' ? 'AUTO MODE CONFIGURED' : 'SIGNAL ONLY';
-  const paperLabel = config?.paper_mode ? 'paper' : 'LIVE';
-
-  return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
-      <MiniStat
-        label="AGENT"
-        value={!config ? 'UNKNOWN' : config.halted ? 'HALTED' : enabled ? 'MONITORING' : 'PAUSED'}
-        change={config?.killed_reason ? `stopped: ${config.killed_reason.slice(0, 50)}` : config ? `${execMode} · ${paperLabel}` : 'no config'}
-        signal={enabledSignal}
-      />
-      <MiniStat
-        label="EXECUTION MODE"
-        value={phaseValue.replace('_', ' ').toUpperCase()}
-        change={latest ? `latest digest: ${latest.phase === 'inflection' ? 'Action phase' : 'Waiting phase'} · ${latest.fired_count}/6 readings` : 'no digests yet'}
-        signal={phaseValue === 'small_live' || phaseValue === 'scale' ? 'alarming' : 'neutral'}
-      />
-      <MiniStat
-        label="LAST CHECK"
-        value={latest ? timeAgo(latest.created_at) : '—'}
-        change={latest ? `${tickTypeText(latest.tick_type).toLowerCase()} · agent ${latest.reasoner_status ?? '—'}` : ''}
-        signal={latest?.reasoner_status === 'ok' || latest?.reasoner_status === 'retried_ok' ? 'reassuring' : 'neutral'}
-      />
-      <MiniStat
-        label="HISTORY"
-        value={`${digestCount}`}
-        change={digestCount >= 15 ? 'showing 15 most recent' : 'all digests'}
-        signal="neutral"
-      />
     </div>
   );
 }
@@ -1041,91 +995,113 @@ function OrdersList({ orders }: { orders: AgentOrder[] }) {
   );
 }
 
-export default function AgentDigestSection() {
-  const { digests, latestSnapshot, config, approvals, orders, isLoading, error, refetch } = useAgentData();
+/** Orders the agent tried while halted all fail the same way. Show them as one
+ *  line instead of a wall of identical REJECTED rows. */
+function isHaltRejection(o: AgentOrder): boolean {
+  return o.status === 'rejected' && /halted/i.test(o.rejection_reason ?? '');
+}
+
+function HaltedOrdersSummary({ orders }: { orders: AgentOrder[] }) {
+  if (orders.length === 0) return null;
+  const tickers = [...new Set(orders.map((o) => o.ticker))].join(', ');
+  const newest = orders.reduce((a, o) => (o.created_at > a ? o.created_at : a), orders[0].created_at);
+  return (
+    <div className="mt-4 text-[11px] font-mono" style={{ color: COLORS.textDim }}>
+      {orders.length} order attempt{orders.length === 1 ? '' : 's'} blocked by the halt ({tickers}), most recent{' '}
+      {timeAgo(newest)}. Nothing was traded.
+    </div>
+  );
+}
+
+export default function AgentDigestSection({ agent }: { agent: ReturnType<typeof useAgentData> }) {
+  const { digests, latestSnapshot, config, approvals, orders, isLoading, error, refetch } = agent;
   const latest = digests[0];
   const activeSleeve = latestSnapshot?.drift?.active_sleeve;
-  const hasData = latest !== undefined;
   const pendingApprovals = approvals.filter((a) => a.status === 'pending' && new Date(a.expires_at) > new Date());
+  const haltOrders = orders.filter(isHaltRejection);
+  const realOrders = orders.filter((o) => !isHaltRejection(o));
+  const perf = activeSleeve?.performance;
 
-  const verdict: VerdictType = !hasData
-    ? 'early'
-    : latest.kill_switch_triggered
-      ? 'confirmed'
-      : latest.phase === 'inflection'
-        ? 'trending'
-        : 'early';
+  const status = !config
+    ? isLoading ? 'loading…' : 'no config'
+    : config.halted
+      ? `halted ${config.halted_at ? timeAgo(config.halted_at) : ''} (${config.halt_reason?.split(':')[0] ?? 'no reason recorded'})`
+      : config.enabled ? 'monitoring' : 'paused';
 
   return (
     <div id="section-agent">
-      <SectionCard
-        number="07"
-        title="Monitoring, trading status and order evidence"
-        quote="Trading status comes from saved configuration. Orders and fills require recorded evidence. Model proposals remain separate from execution."
-        verdict={verdict}
-        accentColor={COLORS.accent}
-      >
-        {error && (
-          <div
-            className="mb-4 rounded-md p-3 text-[12px]"
-            style={{
-              background: `${COLORS.accent}10`,
-              border: `1px solid ${COLORS.accent}40`,
-              color: COLORS.accent,
-            }}
-          >
-            Failed to load agent data: {error}
+      <details className="rounded-lg mb-10" style={{ background: COLORS.bgCard, border: `1px solid ${COLORS.border}` }}>
+        <summary className="cursor-pointer px-7 py-5 list-none">
+          <div className="text-[10px] font-bold tracking-[0.15em] font-mono" style={{ color: COLORS.textDim }}>
+            PAPER TRADING AGENT {config?.paper_mode === false ? '· LIVE' : '· PAPER MONEY'}
           </div>
-        )}
-
-        {config && <KillBanner config={config} />}
-
-        <StatusStrip config={config} latest={latest} digestCount={digests.length} />
-
-        <details className="my-3 border rounded p-3"><summary className="cursor-pointer">Portfolio and fast-score snapshot · {latestSnapshot ? new Date(latestSnapshot.taken_at).toLocaleString() : 'unavailable'} · budget room is not trade authorization</summary><ActiveSleeveStrip active={activeSleeve} /></details>
-
-        {isLoading && digests.length === 0 ? (
-          <div
-            className="text-[12px] p-4 rounded-md text-center"
-            style={{ color: COLORS.textDim, background: COLORS.bg, border: `1px solid ${COLORS.border}` }}
-          >
-            Loading digests…
+          <div className="text-[14px] mt-1 leading-[1.5]" style={{ color: COLORS.text }}>
+            <span className="font-bold" style={{ color: config?.halted ? COLORS.accent : COLORS.textBright }}>
+              {status}
+            </span>
+            {perf && <> · equity {fmtUsd(perf.equity)}</>}
+            {pendingApprovals.length > 0 && (
+              <span style={{ color: COLORS.warning }}> · {pendingApprovals.length} waiting on your okay</span>
+            )}
+            <span className="text-[11px] font-mono ml-2" style={{ color: COLORS.textDim }}>
+              show details +
+            </span>
           </div>
-        ) : !hasData ? (
-          <div
-            className="text-[12px] p-4 rounded-md text-center"
-            style={{ color: COLORS.textDim, background: COLORS.bg, border: `1px solid ${COLORS.border}` }}
-          >
-            No digests yet. The agent runs three times: morning (13:15 UTC, Mon–Fri), end of day (19:45 UTC, Mon–Fri), and weekly (Mondays at 12:00 UTC).
-          </div>
-        ) : (
-          <LatestDigest digest={latest} />
-        )}
+        </summary>
 
-        {digests.length > 1 && (
-          <div className="mt-5">
+        <div className="px-7 pb-6">
+          {error && (
             <div
-              className="text-[10px] font-bold tracking-[0.15em] font-mono mb-2"
-              style={{ color: COLORS.textDim }}
+              className="mb-4 rounded-md p-3 text-[12px]"
+              style={{ background: `${COLORS.accent}10`, border: `1px solid ${COLORS.accent}40`, color: COLORS.accent }}
             >
-              EARLIER UPDATES · {digests.length - 1} {digests.length - 1 === 1 ? 'check' : 'checks'}
+              Failed to load agent data: {error}
             </div>
-            <div className="flex flex-col gap-1.5">
-              {digests.slice(1).map((d) => (
-                <HistoryRow key={d.id} d={d} />
-              ))}
-            </div>
-          </div>
-        )}
+          )}
 
-        <ApprovalsBlock approvals={pendingApprovals} config={config} onAction={refetch} />
+          {config && <KillBanner config={config} />}
 
-        <OrdersList orders={orders} />
+          <ApprovalsBlock approvals={pendingApprovals} config={config} onAction={refetch} />
 
-        <CostSummary digests={digests} />
+          <AgentCharts />
 
-        <AgentControls config={config} onUpdate={refetch} />
-      </SectionCard>
+          {activeSleeve && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-[11px] font-mono" style={{ color: COLORS.textDim }}>
+                Positions and risk budget
+              </summary>
+              <div className="mt-2">
+                <ActiveSleeveStrip active={activeSleeve} />
+              </div>
+            </details>
+          )}
+
+          {latest && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-[11px] font-mono" style={{ color: COLORS.textDim }}>
+                Latest check-in · {timeAgo(latest.created_at)} · {digests.length} recent
+              </summary>
+              <div className="mt-2">
+                <LatestDigest digest={latest} />
+                {digests.length > 1 && (
+                  <div className="mt-3 flex flex-col gap-1.5">
+                    {digests.slice(1).map((d) => (
+                      <HistoryRow key={d.id} d={d} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
+
+          <OrdersList orders={realOrders} />
+          <HaltedOrdersSummary orders={haltOrders} />
+
+          <CostSummary digests={digests} />
+
+          <AgentControls config={config} onUpdate={refetch} />
+        </div>
+      </details>
     </div>
   );
 }
