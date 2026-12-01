@@ -3,6 +3,7 @@ import Header from './components/Header';
 import HypothesisVerdicts from './components/HypothesisVerdicts';
 import ThesisReadings from './components/sections/ThesisReadings';
 import NeocloudPolicyWatch from './components/sections/NeocloudPolicyWatch';
+import LeadingSignals from './components/sections/LeadingSignals';
 import ShippingPulse from './components/sections/ShippingPulse';
 import AgentDigest from './components/sections/AgentDigest';
 import AICapability from './components/sections/AICapability';
@@ -18,6 +19,14 @@ import { useNeocloudWatch } from './hooks/useNeocloudWatch';
 import { useAgentData } from './hooks/useAgentData';
 import { computeEventStudy } from './lib/eventStudy';
 import { policyVerdict, thesisVerdict } from './lib/verdicts';
+import { runBacktest, type SignalEvent } from './lib/leadLag';
+import { CURATED_EVENTS, GPU_H100_MONTHLY } from './lib/signalData';
+
+const ONE_YEAR_AGO = (() => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 1);
+  return d.toISOString().slice(0, 10);
+})();
 
 function SectionHeading({ children }: { children: string }) {
   return (
@@ -32,7 +41,18 @@ export default function Dashboard() {
   const neo = useNeocloudWatch();
   const agent = useAgentData();
 
-  const study = useMemo(() => computeEventStudy(neo.prices, neo.events), [neo.prices, neo.events]);
+  // The policy event study keeps its one-year window; the backtest uses the
+  // full history since 2024.
+  const study = useMemo(
+    () => computeEventStudy(neo.prices.filter((p) => p.trade_date >= ONE_YEAR_AGO), neo.events),
+    [neo.prices, neo.events],
+  );
+  const backtest = useMemo(() => {
+    const policy: SignalEvent[] = neo.events
+      .filter((e) => e.kind === 'policy')
+      .map((e) => ({ date: e.event_date, category: 'policy', label: e.label, source_url: e.source_url }));
+    return runBacktest(neo.prices, [...policy, ...CURATED_EVENTS], GPU_H100_MONTHLY);
+  }, [neo.prices, neo.events]);
   const saasVsAi = agent.latestSnapshot?.drift?.active_sleeve?.momentum.saasVsAi20d ?? null;
 
   const thesisV = useMemo(
@@ -57,6 +77,7 @@ export default function Dashboard() {
 
       <ThesisReadings signals={thesis.signals} proximity={thesis.proximity} />
       <NeocloudPolicyWatch watch={neo} study={study} />
+      <LeadingSignals result={backtest} isLoading={neo.isLoading} error={neo.error} />
 
       <SectionHeading>MORE CONTEXT</SectionHeading>
       <details className="rounded-lg mb-4" style={{ border: `1px solid ${COLORS.border}` }}>
