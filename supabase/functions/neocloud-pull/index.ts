@@ -4,14 +4,16 @@
 // markets into prediction_odds. Every source writes a neocloud_scrape_log row.
 //
 // Deploy: supabase functions deploy neocloud-pull
-// Backfill: POST {"range":"1y"} (default "1mo" for the daily cron).
+// Backfill: POST {"range":"5y"} (default "1mo" for the daily cron). The
+// leading-signal backtest reads from 2024-01-01, so backfill 5y once.
 
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-// Keep in sync with TICKERS in src/lib/eventStudy.ts.
-const TICKERS = ['IREN', 'CRWV', 'NBIS', 'WULF', 'CIFR', 'QQQ'];
+// Keep in sync with TICKERS in src/lib/eventStudy.ts and LL_TICKERS in
+// src/lib/leadLag.ts (SMH, NVDA and BTC-USD feed the leading-signal backtest).
+const TICKERS = ['IREN', 'CRWV', 'NBIS', 'WULF', 'CIFR', 'QQQ', 'SMH', 'NVDA', 'BTC-USD'];
 const KALSHI_SERIES = ['KXDCMORATORIUMLAW'];
-const ALLOWED_RANGES = new Set(['5d', '1mo', '3mo', '6mo', '1y', '2y']);
+const ALLOWED_RANGES = new Set(['5d', '1mo', '3mo', '6mo', '1y', '2y', '5y']);
 
 interface PriceRow { ticker: string; trade_date: string; close: number; source: string }
 interface OddsRow {
@@ -72,7 +74,7 @@ async function runSource(
 }
 
 async function fetchYahoo(ticker: string, range: string): Promise<PriceRow[]> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${range}&interval=1d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=${range}&interval=1d`;
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!res.ok) throw new Error(`yahoo ${ticker}: HTTP ${res.status}`);
   const json = await res.json();

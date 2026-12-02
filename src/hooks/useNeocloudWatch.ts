@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { PolicyEvent, PricePoint } from '../lib/eventStudy';
+import { LL_START } from '../lib/leadLag';
 
 export interface OddsLatest {
   venue: string;
@@ -31,7 +32,8 @@ interface NeocloudWatchResult {
 }
 
 // PostgREST caps each response at 1,000 rows (the project's max-rows setting),
-// and a year of six tickers is ~1,500 rows, so page through with range().
+// and history since 2024 for nine tickers is ~8,000 rows, so page through with
+// range(). The policy event study uses only the last year (see Dashboard).
 const PAGE = 1000;
 
 async function fetchAllPrices(since: string): Promise<{ data: PricePoint[]; error: { message: string } | null }> {
@@ -67,11 +69,9 @@ export function useNeocloudWatch(): NeocloudWatchResult {
       setIsLoading(true);
       setError(null);
 
-      const cutoff = new Date();
-      cutoff.setFullYear(cutoff.getFullYear() - 1);
 
       const [priceRes, eventRes, oddsRes, logRes] = await Promise.all([
-        fetchAllPrices(cutoff.toISOString().slice(0, 10)),
+        fetchAllPrices(LL_START),
         supabase!.from('policy_events').select('event_date, kind, label, source_url'),
         supabase!
           .from('prediction_odds_latest')
